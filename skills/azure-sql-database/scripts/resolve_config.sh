@@ -4,9 +4,9 @@
 # azure-sql-database skill.
 #
 # Usage:
-#   resolve_config.sh --env <qa|production>
+#   resolve_config.sh [--env <name>]
 #
-# Resolution order:
+# Resolution order (after .devforge/settings.json, see the settings block below):
 #   1. <git-root>/.claude/azure-sql-database.json   (project-specific override)
 #   2. ~/.claude/azure-sql-database.json            (personal/global default)
 #
@@ -45,26 +45,77 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       err "Unknown argument: $1"
-      echo "Usage: resolve_config.sh --env <qa|production>" >&2
+      echo "Usage: resolve_config.sh [--env <name>]" >&2
       exit 1
       ;;
   esac
 done
 
-if [[ -z "$ENV_NAME" ]]; then
-  err "No environment specified. Pass --env qa or --env production."
-  err "Querying the wrong environment can produce misleading results — ask the user which one before proceeding."
-  exit 1
-fi
-
-if [[ "$ENV_NAME" != "qa" && "$ENV_NAME" != "production" ]]; then
-  err "Invalid environment '$ENV_NAME'. Must be 'qa' or 'production'."
-  exit 1
-fi
-
 if ! command -v jq >/dev/null 2>&1; then
   err "jq is required but was not found on PATH."
   exit 1
+fi
+
+# --- .devforge/settings.json (checked before the .claude/ files) -------------
+# Resolution order: .devforge/settings.json (first one walking up from $PWD)
+# → <git-root>/.claude/<skill>.json → ~/.claude/<skill>.json.
+# Without --env, the environment is active_environment from the settings file.
+# A block there may omit subscriptionId; it is inherited from
+# infrastructure.azure.<env>.readonly.subscription_id. infrastructure.database.<env>
+# supplies sqlDatabaseName and the readonly sqlcmd context / usql connection.
+find_devforge_settings() {
+  local dir="$PWD"
+  while :; do
+    [[ -f "$dir/.devforge/settings.json" ]] && { printf '%s' "$dir/.devforge/settings.json"; return 0; }
+    [[ "$dir" == "/" ]] && return 1
+    dir="$(dirname "$dir")"
+  done
+}
+DEVFORGE_SETTINGS="$(find_devforge_settings || true)"
+if [[ -n "$DEVFORGE_SETTINGS" ]] && ! jq empty "$DEVFORGE_SETTINGS" 2>/dev/null; then
+  echo "ERROR: not valid JSON: $DEVFORGE_SETTINGS" >&2
+  exit 1
+fi
+ENV_FROM="flag"
+if [[ -z "$ENV_NAME" && -n "$DEVFORGE_SETTINGS" ]]; then
+  ENV_NAME="$(jq -r '.active_environment // empty' "$DEVFORGE_SETTINGS")"
+  ENV_FROM="active_environment"
+fi
+if [[ -z "$ENV_NAME" ]]; then
+  echo "ERROR: no --env given and no active_environment in .devforge/settings.json. Ask the user which environment to use before proceeding." >&2
+  exit 2
+fi
+if [[ -n "$DEVFORGE_SETTINGS" ]]; then
+  DF_BLOCK="$(jq -c --arg s "$SKILL_NAME" --arg e "$ENV_NAME" '
+    (.infrastructure[$s][$e] // null) as $b
+    | (.infrastructure.database[$e] // null) as $db
+    | if ($b | type) != "object" and ($db | type) != "object" then empty else
+        ({subscriptionId: .infrastructure.azure[$e].readonly.subscription_id,
+          sqlDatabaseName: $db.database_name,
+          sqlcmdContext: $db.sqlcmd.readonly_context,
+          usqlConnection: $db.usql.readonly_connection}
+          | with_entries(select(.value != null and .value != "")))
+        + (($b // {}) | with_entries(select(.value != "")))
+      end' "$DEVFORGE_SETTINGS")"
+  DF_MISSING=()
+  if [[ -z "$DF_BLOCK" ]]; then
+    DF_MISSING=("the whole block")
+  else
+    # Usable with a data-plane connection (sqlcmd context or usql connection)
+    # or with the control-plane pair (resourceGroup + sqlServerName).
+    jq -e '(.subscriptionId // "") != ""' <<<"$DF_BLOCK" >/dev/null || DF_MISSING+=("subscriptionId")
+    jq -e '.sqlcmdContext or .usqlConnection or (.resourceGroup and .sqlServerName)' <<<"$DF_BLOCK" >/dev/null ||
+      DF_MISSING+=("sqlcmd.readonly_context, usql.readonly_connection, or resourceGroup + sqlServerName")
+    if jq -e 'keys | any(test("password|sastoken|connectionstring|accountkey"; "i"))' <<<"$DF_BLOCK" >/dev/null; then
+      DF_MISSING+=("no secret field (password, sasToken, connectionString, accountKey) allowed")
+    fi
+  fi
+  if [[ ${#DF_MISSING[@]} -eq 0 ]]; then
+    jq -c --argjson d "${OPTIONAL_DEFAULTS:-"{}"}" --arg env "$ENV_NAME" --arg from "$ENV_FROM" --arg src "$DEVFORGE_SETTINGS" \
+      '$d + . + {env: $env, envFrom: $from, source: $src}' <<<"$DF_BLOCK"
+    exit 0
+  fi
+  echo "WARN: $DEVFORGE_SETTINGS has no usable infrastructure.$SKILL_NAME.$ENV_NAME (missing: ${DF_MISSING[*]}); falling back to .claude/$SKILL_NAME.json" >&2
 fi
 
 # ---- locate git root from cwd, if any ---------------------------------

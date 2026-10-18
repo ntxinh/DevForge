@@ -190,6 +190,7 @@ declare -A REQ=(
   [azure-monitor]="resourceGroup"
   [azure-postgresql]="resourceGroup postgresServerName"
   [azure-signalr]="resourceGroup serviceName"
+  [azure-sql-database]="resourceGroup sqlServerName"
   [chrome-devtools-frontend]="resourceGroup frontendAppServiceName backendAppServiceName"
   [log-analytics-workspace]="resourceGroup logAnalyticsWorkspaceName"
   [storage-app-service-logs]="storageAccountName containerName"
@@ -293,5 +294,65 @@ t_storage_secret_rejected() {
   return 0
 }
 check "storage-app-service-logs: secret_rejected" t_storage_secret_rejected
+
+# ---- azure-sql-database: database block + contexts ----------------------------
+
+# sql_ws: initialized workspace, active env qa with azure sub "sub-qa", no skill block.
+sql_ws() {
+  init_ws
+  RES="$ROOT/skills/azure-sql-database/scripts/resolve_config.sh"
+  jq_set "$F" '.infrastructure.azure.qa.readonly.subscription_id = "sub-qa"'
+}
+
+t_sql_database_block_only() {
+  sql_ws
+  jq_set "$F" '.infrastructure.database.qa.database_name = "db" | .infrastructure.database.qa.sqlcmd.readonly_context = "ro"'
+  run_res "$WS" || return 1
+  jq -e '.sqlcmdContext == "ro" and .sqlDatabaseName == "db" and .subscriptionId == "sub-qa"
+         and (has("resourceGroup") | not)' <<<"$OUT" >/dev/null
+}
+check "azure-sql-database: database_block_only" t_sql_database_block_only
+
+t_sql_usql_only() {
+  sql_ws
+  jq_set "$F" '.infrastructure.database.qa.usql.readonly_connection = "u"'
+  run_res "$WS" || return 1
+  jq -e '.usqlConnection == "u" and (has("sqlcmdContext") | not)' <<<"$OUT" >/dev/null
+}
+check "azure-sql-database: usql_only" t_sql_usql_only
+
+t_sql_control_plane_only() {
+  sql_ws
+  jq_set "$F" '.infrastructure["azure-sql-database"].qa.resourceGroup = "rg" | .infrastructure["azure-sql-database"].qa.sqlServerName = "srv"'
+  run_res "$WS" || return 1
+  jq -e '.resourceGroup == "rg" and .sqlServerName == "srv"' <<<"$OUT" >/dev/null
+}
+check "azure-sql-database: control_plane_only" t_sql_control_plane_only
+
+t_sql_skill_db_name_wins() {
+  sql_ws
+  jq_set "$F" '.infrastructure.database.qa.database_name = "db" | .infrastructure.database.qa.sqlcmd.readonly_context = "ro"
+               | .infrastructure["azure-sql-database"].qa.sqlDatabaseName = "own-db"'
+  run_res "$WS" || return 1
+  jq -e '.sqlDatabaseName == "own-db"' <<<"$OUT" >/dev/null
+}
+check "azure-sql-database: skill_db_name_wins" t_sql_skill_db_name_wins
+
+t_sql_nothing_usable() {
+  sql_ws
+  jq_set "$F" '.infrastructure.database.qa.database_name = "db"'
+  ! run_res "$WS"
+}
+check "azure-sql-database: nothing_usable" t_sql_nothing_usable
+
+t_sql_writable_ignored() {
+  sql_ws
+  jq_set "$F" '.infrastructure.database.qa.sqlcmd = {readonly_context: "ro", writable_context: "rw"}
+               | .infrastructure.database.qa.usql = {readonly_connection: "u", writable_connection: "rw"}
+               | .infrastructure.azure.qa.writable.subscription_id = "rw"'
+  run_res "$WS" || return 1
+  [[ "$OUT" != *rw* ]]
+}
+check "azure-sql-database: writable_ignored" t_sql_writable_ignored
 
 exit "$FAILED"

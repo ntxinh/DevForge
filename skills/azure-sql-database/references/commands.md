@@ -28,6 +28,10 @@ field (see SKILL.md "Config resolution").
 
 ## Connecting with sqlcmd
 
+When the resolved config has `sqlcmdContext` or `usqlConnection` (from
+`.devforge/settings.json`), connect that way instead — see "T-SQL / DMV queries"
+in SKILL.md. The server/user/password flow below is the fallback.
+
 ```bash
 sqlcmd -S "$SQL_SERVER_NAME.database.windows.net" \
   -d "$SQL_DATABASE_NAME" \

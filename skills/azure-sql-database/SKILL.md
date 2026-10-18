@@ -34,32 +34,53 @@ only read data? If there's any doubt, don't run it — ask the user instead.
 ## Config resolution
 
 This skill needs to know which Azure resources to look at, and — critically
-— which **environment** (`qa` or `production`) to point at. Getting the
+— which **environment** to point at. Getting the
 environment wrong can produce a misleading timeline, so:
 
-1. **Determine the environment first.** If the user or the calling
-   instruction hasn't specified `qa` or `production` (or it's ambiguous
-   which they mean), **ask before proceeding.** Do not default to
-   production or guess.
+1. **Determine the environment first.** If the user named an environment (`qa`, `production`, "prod", or any environment defined in `.devforge/settings.json`), pass it with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
 
 2. **Resolve config for that environment:**
 
    ```bash
-   scripts/resolve_config.sh --env qa         # or: --env production
+   scripts/resolve_config.sh              # active_environment from .devforge/settings.json
+   scripts/resolve_config.sh --env qa     # or any environment the user named
    ```
 
    This checks, in order:
+   - `.devforge/settings.json` → `infrastructure.azure-sql-database.<env>` — workspace settings (first one found walking up from the current directory). `subscriptionId` may be omitted there; it comes from `infrastructure.azure.<env>.readonly.subscription_id`. An empty or incomplete block is skipped with a `WARN` and the files below are tried.
    - `<repo-root>/.claude/azure-sql-database.json` — project-specific
      override, found by walking up from the current directory to the git
      root.
    - `~/.claude/azure-sql-database.json` — personal/global default, if the
      project file doesn't exist or doesn't define that environment.
 
-   On success it prints the resolved JSON object with fields
-   `subscriptionId`, `resourceGroup`, `sqlServerName` (all required — the
-   script validates this), and optionally `sqlDatabaseName` and
-   `sqlUsername` (needed only for the sqlcmd/DMV workflows in
-   `references/commands.md`, not for `az sql` control-plane-only reads).
+   On success it prints the resolved JSON object. From the legacy
+   `.claude/` files, `subscriptionId`, `resourceGroup` and `sqlServerName`
+   are required (the script validates this), and `sqlDatabaseName` and
+   `sqlUsername` are optional. From `.devforge/settings.json` it also merges
+   `infrastructure.database.<env>`: `sqlDatabaseName` (from `database_name`,
+   unless the skill block sets one), `sqlcmdContext` (the **readonly** sqlcmd
+   context) and `usqlConnection` (the **readonly** usql connection). There
+   the block is usable with `subscriptionId` plus either a context/connection
+   or `resourceGroup` + `sqlServerName`. Writable contexts are never used.
+
+   - **Control-plane `az sql` steps** need `resourceGroup` + `sqlServerName`.
+     If the resolved config lacks them, run the discovery flow for just those
+     two.
+   - **T-SQL / DMV queries** connect in this order:
+     1. `sqlcmdContext` set and `sqlcmd` (go-sqlcmd) installed — query
+        through a temporary copy of the sqlconfig so the user's own current
+        context is never changed:
+        ```bash
+        CFG="$(mktemp)"; cp ~/.sqlcmd/sqlconfig "$CFG"
+        sqlcmd --sqlconfig "$CFG" config use-context "$SQLCMD_CONTEXT"
+        sqlcmd --sqlconfig "$CFG" query "SELECT ..." --database "$SQL_DATABASE_NAME"
+        rm -f "$CFG"
+        ```
+     2. Otherwise `usqlConnection` set and `usql` installed — use the named
+        connection: `usql "$USQL_CONNECTION" -c "SELECT ..."`.
+     3. Otherwise the `sqlServerName` + `sqlUsername` + `SQLCMDPASSWORD` flow
+        in `references/commands.md`.
 
 3. **The password is never in this file.** Ask the user to export
    `SQLCMDPASSWORD` as an environment variable for the session before
@@ -71,7 +92,7 @@ environment wrong can produce a misleading timeline, so:
 4. **On failure (non-zero exit), do not guess values.** Follow the
    discovery flow in `references/discovery.md`: list candidate resources
    with read-only commands, confirm with the user, and offer (never
-   assume) to save the non-secret parts to the project config for next
+   assume) to save the non-secret parts to the project config (`.devforge/settings.json` under `infrastructure.azure-sql-database.<env>` when that file exists, otherwise `<repo-root>/.claude/azure-sql-database.json`) for next
    time.
 
 See `assets/config.example.json` for the expected shape of both environment
