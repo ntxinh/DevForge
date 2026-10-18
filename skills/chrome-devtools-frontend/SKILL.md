@@ -1,6 +1,6 @@
 ---
 name: chrome-devtools-frontend
-description: Read-only, live browser-side debugging of the Angular frontend using the Chrome DevTools MCP/plugin — console errors, failed network requests, request/response payloads, headers, timing/waterfall, and correlating a failing frontend call with its backend trace via distributed-tracing headers (traceparent / request-id / OpenTelemetry trace ID). Use this whenever the user reports something broken *in the browser* — a blank page, a button that does nothing, a form that won't submit, a CORS error, a slow page load, a 4xx/5xx surfaced in the UI — or asks to "check the network tab", "see the console", "reproduce this in the browser", or "trace this request end to end". This is the client-side layer of the debugging toolkit — once you have a trace ID or timestamp from here, hand off to app-insights-kql or log-analytics-workspace to pull the matching backend trace, and to azure-monitor for infra-level App Service metrics at that moment. NEVER submits forms, clicks destructive buttons, changes application state, or modifies data — observe and reproduce read-only interactions only (navigation, opening dev tools panels, reading network/console output).
+description: Read-only, live browser-side debugging of the Angular frontend using the Chrome DevTools MCP/plugin — console errors, failed network requests, request/response payloads, headers, timing/waterfall, and correlating a failing frontend call with its backend trace via distributed-tracing headers (traceparent / request-id / OpenTelemetry trace ID). Use this whenever the user reports something broken *in the browser* — a blank page, a button that does nothing, a form that won't submit, a CORS error, a slow page load, a 4xx/5xx surfaced in the UI — or asks to "check the network tab", "see the console", "reproduce this in the browser", or "trace this request end to end". This is the client-side layer of the debugging toolkit — once you have a trace ID or timestamp from here, hand off to app-insights-kql or log-analytics-workspace to pull the matching backend trace, and to azure-monitor for infra-level App Service metrics at that moment. NEVER submits forms (except logging into a portal with credentials stored in .devforge/settings.json), clicks destructive buttons, changes application state, or modifies data — observe and reproduce read-only interactions only (navigation, opening dev tools panels, reading network/console output).
 ---
 
 # Chrome DevTools Frontend Debugging (read-only)
@@ -10,6 +10,8 @@ Investigates bugs that only show up **in the browser**, on the Angular app, usin
 ## Hard rule: observe, don't mutate
 
 Allowed: navigating to pages, opening the Console/Network/Performance panels, reading logs, reading request/response headers and bodies, reading timing data, taking screenshots, evaluating **read-only** expressions in the console (e.g. `localStorage.getItem(...)`, reading Angular component state via dev tools) to inspect state.
+
+**Exception — portal login:** logging into a portal with credentials from `.devforge/settings.json` (see "Workspace settings" below) is allowed without asking. It is the only form this skill submits on its own.
 
 **Never**: submit forms that create/update/delete data, click buttons that trigger real mutations (checkout, delete, save) unless the user explicitly asks you to reproduce a specific bug and confirms it's safe to do so, clear storage/cookies, or run console expressions that write/delete data (`localStorage.clear()`, `fetch(..., {method:'POST'})`, etc.). If reproducing the bug requires a mutating action, say so and ask the user to confirm before doing it.
 
@@ -22,6 +24,21 @@ Allowed: navigating to pages, opening the Console/Network/Performance panels, re
 | "Backend exception, need to know what the frontend sent" | this skill (Network tab) |
 | "Slow page overall" | this skill (Performance/waterfall) → `azure-monitor` for backend metrics at that time |
 | "Need historical/aggregated frontend errors" | frontend App Insights isn't in this env — check if `app-insights-kql`'s AI resource ingests browser telemetry; otherwise this skill is live-repro only |
+
+## Workspace settings (`.devforge/settings.json`)
+
+Find the workspace settings file: the first `.devforge/settings.json` walking up from the current directory. Read it with `jq`. If there is none, skip this section; everything below still works from the user's instructions.
+
+1. **Browser allowed?** If `.features.chrome_devtools_mcp` is `false`, don't use the browser at all. Ask the user to paste the console and network output instead, and work from that.
+2. **Environment.** The one the user named; otherwise `.active_environment`. Tell the user which one you're using and where it came from (e.g. "Using **qa** (active_environment, from `/path/.devforge/settings.json`)"). This doesn't need the resolver script.
+3. **Portal.** The one the user names (`backend`, `cobra`, `field`, `admin`, or another key under `.portals`); if it's unclear which, ask.
+4. **URL.** `.portals.<portal>.environments[<env>]`. If the user says "local", use `.portals.<portal>.local_url` instead.
+5. **Login.** When the page needs a login and the portal has `login_path` and `credentials`:
+   - Pick the credential: the entry whose `tenant` the user named; if there is only one entry, that one; otherwise ask which.
+   - Open `<url><login_path>`, fill the fields the entry has (`tenant`, `email` or `username`, `password` or `pin`), and submit.
+   - Never print the password or PIN, and never put them in screenshots, notes or the final report.
+
+The resolver script and its `infrastructure.chrome-devtools-frontend` block (below) are only needed for the App Service hostname and CORS checks. A missing block doesn't stop you from opening a portal or logging in.
 
 ## Setup
 
