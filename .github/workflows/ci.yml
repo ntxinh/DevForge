@@ -20,6 +20,9 @@ jobs:
       - name: Validate skills
         run: tests/skills.test.sh
 
+      - name: Validate workspace settings
+        run: tests/settings.test.sh
+
       - name: Validate version bump script
         run: tests/bump-version.test.sh
 
