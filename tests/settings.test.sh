@@ -114,4 +114,70 @@ t_gitignore_no_trailing_newline() {
 }
 check gitignore_no_trailing_newline t_gitignore_no_trailing_newline
 
+# ---- env.sh ------------------------------------------------------------------
+
+ENVSH="$ROOT/skills/devforge-env/scripts/env.sh"
+
+# init_ws: new workspace with a freshly initialized settings file in $F.
+init_ws() { new_ws; (cd "$WS" && bash "$INIT" >/dev/null); F="$WS/.devforge/settings.json"; }
+
+t_status_reports() {
+  init_ws
+  local out; out="$(cd "$WS" && bash "$ENVSH" status)" || return 1
+  [[ "$out" == "Active environment: qa"$'\n'"Settings: $F" ]]
+}
+check status_reports t_status_reports
+
+t_status_from_child() {
+  init_ws; mkdir -p "$WS/child"
+  local out; out="$(cd "$WS/child" && bash "$ENVSH" status)" || return 1
+  [[ "$out" == "Active environment: qa"$'\n'"Settings: $F" ]]
+}
+check status_from_child t_status_from_child
+
+t_status_no_settings() {
+  new_ws
+  local err; err="$(cd "$WS" && bash "$ENVSH" status 2>&1 >/dev/null)" && return 1
+  [[ "$err" == *devforge-init* ]]
+}
+check status_no_settings t_status_no_settings
+
+t_status_invalid_json() {
+  new_ws; mkdir -p "$WS/.devforge"; echo '{' > "$WS/.devforge/settings.json"
+  local err; err="$(cd "$WS" && bash "$ENVSH" status 2>&1 >/dev/null)" && return 1
+  [[ "$err" == *"not valid JSON"* ]]
+}
+check status_invalid_json t_status_invalid_json
+
+t_use_valid() {
+  init_ws
+  local out; out="$(cd "$WS" && bash "$ENVSH" use production)" || return 1
+  [[ "$out" == "Active environment: production" ]] &&
+  jq -e '.active_environment == "production"' "$F" >/dev/null
+}
+check use_valid t_use_valid
+
+t_use_portal_only_env() {
+  init_ws
+  jq '.portals.cobra.environments.staging = "https://cobra-staging.example.com"' "$F" > "$F.tmp" && mv "$F.tmp" "$F"
+  (cd "$WS" && bash "$ENVSH" use staging >/dev/null) || return 1
+  jq -e '.active_environment == "staging"' "$F" >/dev/null
+}
+check use_portal_only_env t_use_portal_only_env
+
+t_use_invalid() {
+  init_ws; cp "$F" "$TMP/before.json"
+  local err; err="$(cd "$WS" && bash "$ENVSH" use nope 2>&1 >/dev/null)" && return 1
+  [[ "$err" == "Unknown environment 'nope'. Available: production, qa" ]] && cmp -s "$F" "$TMP/before.json"
+}
+check use_invalid t_use_invalid
+
+t_use_preserves_rest() {
+  init_ws; cp "$F" "$TMP/before.json"
+  (cd "$WS" && bash "$ENVSH" use production >/dev/null) || return 1
+  cmp -s <(jq 'del(.active_environment)' "$TMP/before.json") <(jq 'del(.active_environment)' "$F") &&
+  cmp -s "$F" <(jq --indent 2 . "$F")
+}
+check use_preserves_rest t_use_preserves_rest
+
 exit "$FAILED"
