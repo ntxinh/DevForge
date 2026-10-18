@@ -1,6 +1,6 @@
 # Discovery flow (config not found for the requested environment)
 
-If `scripts/resolve_config.sh --env <qa|production>` exits non-zero, do not
+If `scripts/resolve_config.sh [--env <name>]` exits non-zero, do not
 guess resource names or invent an ID. Instead:
 
 1. **Discover candidates with read-only commands.** Use the resource group (if
@@ -24,10 +24,11 @@ guess resource names or invent an ID. Instead:
    values to the project config file:
 
    ```
-   <repo-root>/.claude/azure-monitor.json
+   .devforge/settings.json   → infrastructure.azure-monitor.<env>   (when the workspace has one)
+   <repo-root>/.claude/azure-monitor.json                    (otherwise)
    ```
 
-   under the relevant environment key (`qa` or `production`), merging with
+   under the relevant environment key, merging with
    whatever's already in that file (don't clobber the other environment's
    block, or fields for other skills if the file is shared). **Never write
    this file without explicit user confirmation.** If they decline, proceed

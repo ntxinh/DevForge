@@ -1,6 +1,6 @@
 # Discovery flow (config not found for the requested environment)
 
-If `scripts/resolve_config.sh --env <qa|production>` exits non-zero, do not
+If `scripts/resolve_config.sh [--env <name>]` exits non-zero, do not
 guess resource names or invent an ID — and never suggest writing a SAS
 token, connection string, or account key anywhere but an ad-hoc,
 session-only environment variable. Instead:
@@ -36,10 +36,11 @@ session-only environment variable. Instead:
    to save the resolved values to the project config file:
 
    ```
-   <repo-root>/.claude/storage-app-service-logs.json
+   .devforge/settings.json   → infrastructure.storage-app-service-logs.<env>   (when the workspace has one)
+   <repo-root>/.claude/storage-app-service-logs.json                    (otherwise)
    ```
 
-   under the relevant environment key (`qa` or `production`), merging with
+   under the relevant environment key, merging with
    whatever's already in that file. **Never write this file without
    explicit user confirmation, and never write a `sasToken`,
    `connectionString`, or `accountKey` field into it** — the resolver

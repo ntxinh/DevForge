@@ -180,4 +180,118 @@ t_use_preserves_rest() {
 }
 check use_preserves_rest t_use_preserves_rest
 
+# ---- resolve_config.sh: settings first ---------------------------------------
+
+# Required fields per skill (besides subscriptionId), from each REQUIRED_FIELDS.
+declare -A REQ=(
+  [app-insights-kql]="appInsightsName resourceGroup"
+  [azure-cache-redis]="resourceGroup cacheName hostName"
+  [azure-cosmos-db]="resourceGroup accountName"
+  [azure-monitor]="resourceGroup"
+  [azure-postgresql]="resourceGroup postgresServerName"
+  [azure-signalr]="resourceGroup serviceName"
+  [chrome-devtools-frontend]="resourceGroup frontendAppServiceName backendAppServiceName"
+  [log-analytics-workspace]="resourceGroup logAnalyticsWorkspaceName"
+  [storage-app-service-logs]="storageAccountName containerName"
+)
+
+# jq_set FILE FILTER [jq args...]: edit a JSON file in place.
+jq_set() { local f="$1" q="$2"; shift 2; jq --indent 2 "$@" "$q" "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
+
+# block_json SKILL VALUE: object with every required field of SKILL set to VALUE.
+block_json() {
+  local f out='{}'
+  for f in ${REQ[$1]}; do out="$(jq -c --arg f "$f" --arg v "$2" '.[$f] = $v' <<<"$out")"; done
+  printf '%s' "$out"
+}
+
+# resolver_ws SKILL: initialized workspace, active env "staging", azure subs
+# sub-qa / sub-staging, and SKILL's qa + staging blocks filled with "x".
+resolver_ws() {
+  init_ws
+  RES="$ROOT/skills/$1/scripts/resolve_config.sh"
+  jq_set "$F" '.active_environment = "staging"
+    | .infrastructure.azure.qa.readonly.subscription_id = "sub-qa"
+    | .infrastructure.azure.staging.readonly.subscription_id = "sub-staging"
+    | .infrastructure[$s].qa = $b | .infrastructure[$s].staging = $b' \
+    --arg s "$1" --argjson b "$(block_json "$1" x)"
+}
+
+# run_res DIR ARGS...: run the resolver from DIR; stdout in $OUT, stderr in $ERR.
+run_res() {
+  local dir="$1"; shift
+  OUT="$(cd "$dir" && bash "$RES" "$@" 2>"$TMP/err")"; local rc=$?
+  ERR="$(cat "$TMP/err")"
+  return $rc
+}
+
+t_active_env() {
+  resolver_ws "$1"; run_res "$WS" || return 1
+  jq -e --arg src "$F" '.env == "staging" and .envFrom == "active_environment"
+    and .subscriptionId == "sub-staging" and .source == $src' <<<"$OUT" >/dev/null
+}
+t_flag_overrides() {
+  resolver_ws "$1"; run_res "$WS" --env qa || return 1
+  jq -e '.env == "qa" and .envFrom == "flag" and .subscriptionId == "sub-qa"' <<<"$OUT" >/dev/null
+}
+t_block_overrides_sub() {
+  resolver_ws "$1"; jq_set "$F" '.infrastructure[$s].qa.subscriptionId = "own"' --arg s "$1"
+  run_res "$WS" --env qa || return 1
+  jq -e '.subscriptionId == "own"' <<<"$OUT" >/dev/null
+}
+t_child_dir() {
+  resolver_ws "$1"; mkdir -p "$WS/child"; run_res "$WS/child" || return 1
+  jq -e '.env == "staging" and .subscriptionId == "sub-staging"' <<<"$OUT" >/dev/null
+}
+t_fallback_legacy() {
+  resolver_ws "$1"; jq_set "$F" 'del(.infrastructure[$s])' --arg s "$1"
+  local first="${REQ[$1]%% *}"
+  mkdir -p "$HOME/.claude"
+  jq -n --argjson b "$(block_json "$1" legacy)" '{staging: ($b + {subscriptionId: "sub-legacy"})}' > "$HOME/.claude/$1.json"
+  run_res "$WS" || return 1
+  jq -e --arg f "$first" '.[$f] == "legacy"' <<<"$OUT" >/dev/null && [[ "$ERR" == *WARN* ]]
+}
+t_untouched_template() {
+  init_ws; RES="$ROOT/skills/$1/scripts/resolve_config.sh"
+  ! run_res "$WS"
+}
+t_password_rejected() {
+  resolver_ws "$1"; jq_set "$F" '.infrastructure[$s].staging.password = "p"' --arg s "$1"
+  ! run_res "$WS"
+}
+t_invalid_json() {
+  resolver_ws "$1"; echo '{' > "$F"
+  mkdir -p "$HOME/.claude"
+  jq -n --argjson b "$(block_json "$1" legacy)" '{qa: ($b + {subscriptionId: "s"})}' > "$HOME/.claude/$1.json"
+  ! run_res "$WS" --env qa && [[ "$ERR" == *"not valid JSON"* ]]
+}
+t_no_settings_no_env() {
+  new_ws; RES="$ROOT/skills/$1/scripts/resolve_config.sh"
+  ! run_res "$WS"
+}
+
+for s in "${!REQ[@]}"; do
+  for t in active_env flag_overrides block_overrides_sub child_dir fallback_legacy \
+           untouched_template password_rejected invalid_json no_settings_no_env; do
+    check "$s: $t" "t_$t" "$s"
+  done
+done
+
+t_redis_port_default() {
+  resolver_ws azure-cache-redis; run_res "$WS" || return 1
+  jq -e '.port == 6380' <<<"$OUT" >/dev/null
+}
+check "azure-cache-redis: port_default" t_redis_port_default
+
+t_storage_secret_rejected() {
+  local k
+  for k in sasToken connectionString accountKey; do
+    resolver_ws storage-app-service-logs
+    jq_set "$F" '.infrastructure["storage-app-service-logs"].staging[$k] = "secret"' --arg k "$k"
+    run_res "$WS" && return 1
+  done
+  return 0
+}
+check "storage-app-service-logs: secret_rejected" t_storage_secret_rejected
+
 exit "$FAILED"

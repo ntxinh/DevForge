@@ -19,21 +19,20 @@ Connection settings live in a small JSON config, resolved per environment — no
 
 ### Step 1 — determine the environment
 
-Exactly two environments are supported: `qa` and `production`. Querying the wrong one can produce misleading results, so:
-
-- If the user's instruction names the environment (`qa`, `production`, or an obvious equivalent like "prod"), use that.
-- If it's unspecified or ambiguous, **ask the user which environment before running anything.** Do not guess.
+If the user named an environment (`qa`, `production`, "prod", or any environment defined in `.devforge/settings.json`), pass it with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
 
 ### Step 2 — resolve config for that environment
 
 ```bash
-scripts/resolve_config.sh --env qa        # or: --env production
+scripts/resolve_config.sh              # active_environment from .devforge/settings.json
+scripts/resolve_config.sh --env qa     # or any environment the user named
 ```
 
 The script checks, in order:
-1. **Project override** — walks up from the current directory to the nearest git root, then reads `<repo-root>/.claude/azure-signalr.json`.
-2. **Personal/global default** — `~/.claude/azure-signalr.json`.
-3. If neither file defines the requested environment, it exits non-zero (exit code `1`). **Fall through to the discovery flow below — never fabricate values.**
+1. **Workspace settings** — `.devforge/settings.json` → `infrastructure.azure-signalr.<env>` (first one found walking up from the current directory). `subscriptionId` may be omitted there; it comes from `infrastructure.azure.<env>.readonly.subscription_id`. An empty or incomplete block is skipped with a `WARN` and the files below are tried.
+2. **Project override** — walks up from the current directory to the nearest git root, then reads `<repo-root>/.claude/azure-signalr.json`.
+3. **Personal/global default** — `~/.claude/azure-signalr.json`.
+4. If none of these defines the requested environment, it exits non-zero (exit code `1`). **Fall through to the discovery flow below — never fabricate values.**
 
 On success, it prints one JSON object with the resolved fields on stdout (exit `0`), after validating that all required fields are present.
 
@@ -41,7 +40,7 @@ On success, it prints one JSON object with the resolved fields on stdout (exit `
 
 1. Run `az signalr list` (and `az group list` if the resource group is also unknown) to find likely candidate SignalR services for the requested environment.
 2. Confirm the match with the user, or let them pick from a short list if there's more than one candidate.
-3. Ask whether to save the resolved values to the **project-level** config (`<repo-root>/.claude/azure-signalr.json`) for next time.
+3. Ask whether to save the resolved values to `.devforge/settings.json` under `infrastructure.azure-signalr.<env>` when that file exists, otherwise `<repo-root>/.claude/azure-signalr.json` for next time.
 4. **Never write the config file without the user's explicit confirmation.**
 
 ### Config fields

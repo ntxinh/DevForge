@@ -15,25 +15,33 @@ Config differs per environment (**QA** vs **Production**) and can also differ pe
 project/repo. Resolve it fresh every time — never reuse values you happened to see in
 a previous session.
 
-**Step 1 — Determine the environment.** The user's request should make clear whether
-they mean QA or Production (e.g. an explicit `--env qa`, or wording like "check QA" /
-"on prod"). If it's ambiguous, ask before proceeding — querying the wrong environment
-can produce misleading results.
+**Step 1 — Determine the environment.** If the user named an environment (`qa`,
+`production`, "prod", or any environment defined in `.devforge/settings.json`), pass it
+with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment`
+from the workspace's `.devforge/settings.json`. If there is no settings file either, the
+resolver exits telling you to ask the user — do so; never default to production or guess.
+**Before running any query, tell the user which environment you are using and where it
+came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using
+**production** (active_environment, from `/path/.devforge/settings.json`)".
 
-**Step 2 — Resolve the config file**, in this priority order:
+**Step 2 — Resolve the config**, in this priority order:
 
-1. `<repo-root>/.claude/app-insights-kql.json` — project-specific override. Found by
+1. `.devforge/settings.json` → `infrastructure.app-insights-kql.<env>` — workspace
+   settings (first one found walking up from the current directory). `subscriptionId`
+   may be omitted there; it comes from `infrastructure.azure.<env>.readonly.subscription_id`.
+   An empty or incomplete block is skipped with a `WARN` and the files below are tried.
+2. `<repo-root>/.claude/app-insights-kql.json` — project-specific override. Found by
    walking up from the current working directory to the git root.
-2. `~/.claude/app-insights-kql.json` — personal/global default, used when the repo has
+3. `~/.claude/app-insights-kql.json` — personal/global default, used when the repo has
    no override.
 
 Run:
 ```bash
-bash scripts/resolve_config.sh --env <qa|production>
+bash scripts/resolve_config.sh              # active_environment from .devforge/settings.json
+bash scripts/resolve_config.sh --env qa     # or any environment the user named
 ```
-The script checks both locations in that order and prints the resolved values for the
-requested environment as JSON. It exits non-zero if neither file has that environment
-defined.
+The script checks those locations in that order and prints the resolved values for the
+environment as JSON. It exits non-zero if none of them has that environment defined.
 
 **Step 3 — If resolution fails, go to 0.1 (discovery flow).** Don't ask the user to
 type raw resource IDs before trying to find them yourself.
@@ -60,7 +68,8 @@ az monitor app-insights component show --query "[].{name:name, rg:resourceGroup}
 
 Once you have `appInsightsName` + `resourceGroup` (+ `subscriptionId` if the user has
 more than one subscription), **ask if they want it saved**. Default suggestion:
-`<repo-root>/.claude/app-insights-kql.json` under the resolved environment's key, so
+`.devforge/settings.json` under `infrastructure.app-insights-kql.<env>` when the workspace
+has one, otherwise `<repo-root>/.claude/app-insights-kql.json` under the environment's key, so
 the next run for this repo/env skips discovery (see `assets/config.example.json` for
 the exact shape). Only write the file after they confirm.
 

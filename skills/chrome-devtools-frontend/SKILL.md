@@ -31,25 +31,27 @@ Confirm the Chrome DevTools MCP tool is connected before starting. If it isn't, 
 
 Connection settings (the two App Service names) live in a small JSON config, resolved per environment — not in a `.env` file.
 
-**Step 1 — determine the environment.** Exactly two environments are supported: `qa` and `production`. If the user's instruction names one, use it. If it's unspecified or ambiguous, **ask before proceeding** — reading the wrong environment's App Service names means you'll compare origins against the wrong hosts and any CORS/trace-ID handoff will be wrong.
+**Step 1 — determine the environment.** If the user named an environment (`qa`, `production`, "prod", or any environment defined in `.devforge/settings.json`), pass it with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
 
 **Step 2 — resolve config:**
 
 ```bash
-scripts/resolve_config.sh --env qa        # or: --env production
+scripts/resolve_config.sh              # active_environment from .devforge/settings.json
+scripts/resolve_config.sh --env qa     # or any environment the user named
 ```
 
 The script checks, in order:
-1. **Project override** — walks up from the current directory to the nearest git root, then reads `<repo-root>/.claude/chrome-devtools-frontend.json`.
-2. **Personal/global default** — `~/.claude/chrome-devtools-frontend.json`.
-3. If neither file defines the requested environment, it exits non-zero (exit code `1`). **Fall through to the discovery flow below — never fabricate values.**
+1. **Workspace settings** — `.devforge/settings.json` → `infrastructure.chrome-devtools-frontend.<env>` (first one found walking up from the current directory). `subscriptionId` may be omitted there; it comes from `infrastructure.azure.<env>.readonly.subscription_id`. An empty or incomplete block is skipped with a `WARN` and the files below are tried.
+2. **Project override** — walks up from the current directory to the nearest git root, then reads `<repo-root>/.claude/chrome-devtools-frontend.json`.
+3. **Personal/global default** — `~/.claude/chrome-devtools-frontend.json`.
+4. If none of these defines the requested environment, it exits non-zero (exit code `1`). **Fall through to the discovery flow below — never fabricate values.**
 
 On success, it prints one JSON object with the resolved fields on stdout (exit `0`), after validating that all required fields are present.
 
 **Step 3 — discovery flow (only if resolution fails):**
 1. Run `az webapp list -g <resource-group>` (or `az group list` first if the resource group is also unknown) to find likely candidate frontend/backend App Services for the requested environment.
 2. Confirm the match with the user, or let them pick from a short list if there's more than one candidate.
-3. Ask whether to save the resolved values to the **project-level** config (`<repo-root>/.claude/chrome-devtools-frontend.json`) for next time.
+3. Ask whether to save the resolved values to `.devforge/settings.json` under `infrastructure.chrome-devtools-frontend.<env>` when that file exists, otherwise `<repo-root>/.claude/chrome-devtools-frontend.json` for next time.
 4. **Never write the config file without the user's explicit confirmation.**
 
 ### Config fields

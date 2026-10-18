@@ -1,6 +1,6 @@
 # Discovery flow (config not found for the requested environment)
 
-If `scripts/resolve_config.sh --env <qa|production>` exits non-zero, do not
+If `scripts/resolve_config.sh [--env <name>]` exits non-zero, do not
 guess resource names or invent an ID — and never invent or ask for the
 password to be written anywhere but an environment variable. Instead:
 
@@ -23,10 +23,11 @@ password to be written anywhere but an environment variable. Instead:
    save the resolved values to the project config file:
 
    ```
-   <repo-root>/.claude/azure-postgresql.json
+   .devforge/settings.json   → infrastructure.azure-postgresql.<env>   (when the workspace has one)
+   <repo-root>/.claude/azure-postgresql.json                    (otherwise)
    ```
 
-   under the relevant environment key (`qa` or `production`), merging with
+   under the relevant environment key, merging with
    whatever's already in that file. **Never write this file without
    explicit user confirmation, and never write a password field into it** —
    the resolver script will reject the file if it finds one anyway.
