@@ -15,9 +15,7 @@ Config differs per environment (**QA** vs **Production**) and can also differ pe
 project/repo. Resolve it fresh every time — never reuse values you happened to see in
 a previous session.
 
-**Step 1 — Determine the environment.** If the user named an environment (`qa`,
-`production`, "prod", or any environment defined in `.devforge/settings.json`), pass it
-with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment`
+**Step 1 — Determine the environment.** If the user named an environment, pass it with `--env`, spelled exactly as the key in `.devforge/settings.json` or the config file (map "prod" to `production`, "QA" to `qa`). Otherwise run the resolver without `--env`: it uses `active_environment`
 from the workspace's `.devforge/settings.json`. If there is no settings file either, the
 resolver exits telling you to ask the user — do so; never default to production or guess.
 **Before running any query, tell the user which environment you are using and where it

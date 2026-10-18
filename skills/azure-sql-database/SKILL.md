@@ -37,7 +37,7 @@ This skill needs to know which Azure resources to look at, and — critically
 — which **environment** to point at. Getting the
 environment wrong can produce a misleading timeline, so:
 
-1. **Determine the environment first.** If the user named an environment (`qa`, `production`, "prod", or any environment defined in `.devforge/settings.json`), pass it with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
+1. **Determine the environment first.** If the user named an environment, pass it with `--env`, spelled exactly as the key in `.devforge/settings.json` or the config file (map "prod" to `production`, "QA" to `qa`). Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
 
 2. **Resolve config for that environment:**
 
@@ -82,9 +82,14 @@ environment wrong can produce a misleading timeline, so:
      3. Otherwise the `sqlServerName` + `sqlUsername` + `SQLCMDPASSWORD` flow
         in `references/commands.md`.
 
-3. **The password is never in this file.** Ask the user to export
-   `SQLCMDPASSWORD` as an environment variable for the session before
-   running any `sqlcmd` command — `sqlcmd` reads this natively, so no
+     `references/commands.md` shows how to export `SQLCMD_CONTEXT`,
+     `USQL_CONNECTION`, `SQL_DATABASE_NAME` and the rest from the resolver
+     output.
+
+3. **The password is never in this file.** For the server/user fallback
+   (option 3 above) only, ask the user to export `SQLCMDPASSWORD` as an
+   environment variable for the session before running any `sqlcmd -S`
+   command — `sqlcmd` reads this natively, so no
    custom plumbing is needed. The resolver script actively rejects a config
    file that contains a password field, since these files are meant to be
    safe to commit at the project level.

@@ -48,7 +48,7 @@ Confirm the Chrome DevTools MCP tool is connected before starting. If it isn't, 
 
 Connection settings (the two App Service names) live in a small JSON config, resolved per environment — not in a `.env` file.
 
-**Step 1 — determine the environment.** If the user named an environment (`qa`, `production`, "prod", or any environment defined in `.devforge/settings.json`), pass it with `--env`. Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
+**Step 1 — determine the environment.** If the user named an environment, pass it with `--env`, spelled exactly as the key in `.devforge/settings.json` or the config file (map "prod" to `production`, "QA" to `qa`). Otherwise run the resolver without `--env`: it uses `active_environment` from the workspace's `.devforge/settings.json`. If there is no settings file either, the resolver exits telling you to ask the user — do so; never default to production or guess. **Before running any query, tell the user which environment you are using and where it came from** (the resolver's `env`, `envFrom` and `source` fields), e.g. "Using **production** (active_environment, from `/path/.devforge/settings.json`)".
 
 **Step 2 — resolve config:**
 

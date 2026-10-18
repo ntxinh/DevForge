@@ -180,6 +180,15 @@ t_use_preserves_rest() {
 }
 check use_preserves_rest t_use_preserves_rest
 
+t_use_keeps_file_mode() {
+  init_ws
+  (umask 077; cp "$F" "$TMP/private.json"); cat "$TMP/private.json" > "$TMP/x"; mv "$TMP/private.json" "$F"
+  local before; before="$(stat -c %a "$F")"
+  (cd "$WS" && bash "$ENVSH" use production >/dev/null) || return 1
+  [[ "$before" == 600 && "$(stat -c %a "$F")" == 600 ]]
+}
+check use_keeps_file_mode t_use_keeps_file_mode
+
 # ---- resolve_config.sh: settings first ---------------------------------------
 
 # Required fields per skill (besides subscriptionId), from each REQUIRED_FIELDS.
@@ -250,7 +259,15 @@ t_fallback_legacy() {
   mkdir -p "$HOME/.claude"
   jq -n --argjson b "$(block_json "$1" legacy)" '{staging: ($b + {subscriptionId: "sub-legacy"})}' > "$HOME/.claude/$1.json"
   run_res "$WS" || return 1
-  jq -e --arg f "$first" '.[$f] == "legacy"' <<<"$OUT" >/dev/null && [[ "$ERR" == *WARN* ]]
+  jq -e --arg f "$first" '.[$f] == "legacy" and .env == "staging" and .envFrom == "active_environment"
+    and (.source | test("\\.claude/"))' <<<"$OUT" >/dev/null && [[ "$ERR" == *WARN* ]]
+}
+t_legacy_flag_reports_env() {
+  new_ws; RES="$ROOT/skills/$1/scripts/resolve_config.sh"
+  mkdir -p "$HOME/.claude"
+  jq -n --argjson b "$(block_json "$1" legacy)" '{production: ($b + {subscriptionId: "s"})}' > "$HOME/.claude/$1.json"
+  run_res "$WS" --env production || return 1
+  jq -e '.env == "production" and .envFrom == "flag" and (.source | test("\\.claude/"))' <<<"$OUT" >/dev/null
 }
 t_untouched_template() {
   init_ws; RES="$ROOT/skills/$1/scripts/resolve_config.sh"
@@ -273,7 +290,7 @@ t_no_settings_no_env() {
 
 for s in "${!REQ[@]}"; do
   for t in active_env flag_overrides block_overrides_sub child_dir fallback_legacy \
-           untouched_template password_rejected invalid_json no_settings_no_env; do
+           untouched_template password_rejected invalid_json no_settings_no_env legacy_flag_reports_env; do
     check "$s: $t" "t_$t" "$s"
   done
 done

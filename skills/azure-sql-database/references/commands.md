@@ -8,19 +8,27 @@ environment (see SKILL.md "Config resolution") and exported it into shell
 variables:
 
 ```bash
-CONFIG_JSON="$(scripts/resolve_config.sh --env "$ENV_NAME")"
+# ENV_NAME empty → the resolver uses active_environment from .devforge/settings.json
+CONFIG_JSON="$(scripts/resolve_config.sh ${ENV_NAME:+--env "$ENV_NAME"})"
 
 SUBSCRIPTION_ID=$(jq -r '.subscriptionId' <<<"$CONFIG_JSON")
-RESOURCE_GROUP=$(jq -r '.resourceGroup' <<<"$CONFIG_JSON")
-SQL_SERVER_NAME=$(jq -r '.sqlServerName' <<<"$CONFIG_JSON")
+RESOURCE_GROUP=$(jq -r '.resourceGroup // empty' <<<"$CONFIG_JSON")
+SQL_SERVER_NAME=$(jq -r '.sqlServerName // empty' <<<"$CONFIG_JSON")
 SQL_DATABASE_NAME=$(jq -r '.sqlDatabaseName // empty' <<<"$CONFIG_JSON")
 SQL_USERNAME=$(jq -r '.sqlUsername // empty' <<<"$CONFIG_JSON")
+SQLCMD_CONTEXT=$(jq -r '.sqlcmdContext // empty' <<<"$CONFIG_JSON")
+USQL_CONNECTION=$(jq -r '.usqlConnection // empty' <<<"$CONFIG_JSON")
 
 az account set --subscription "$SUBSCRIPTION_ID"
 ```
 
-**Password**: never read from the config file. Ask the user to export
-`SQLCMDPASSWORD` for the session before any `sqlcmd` command runs —
+`RESOURCE_GROUP` / `SQL_SERVER_NAME` can be empty when the config came from a
+`.devforge/settings.json` database block alone — the `az sql` sections then
+need them discovered first (see SKILL.md).
+
+**Password** (server/user fallback only — not needed with `SQLCMD_CONTEXT` or
+`USQL_CONNECTION`): never read from the config file. Ask the user to export
+`SQLCMDPASSWORD` for the session before any `sqlcmd -S` command runs —
 `sqlcmd` reads this environment variable natively, so no `-P` flag or
 custom plumbing is needed. This applies to both `qa` and `production`, and
 the resolver script actively rejects a config file that contains a password

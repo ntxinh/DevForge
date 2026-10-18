@@ -110,6 +110,15 @@ if [[ -n "$DEVFORGE_SETTINGS" ]]; then
   echo "WARN: $DEVFORGE_SETTINGS has no usable infrastructure.$SKILL_NAME.$ENV_NAME (missing: ${DF_MISSING[*]}); falling back to .claude/$SKILL_NAME.json" >&2
 fi
 
+# Whatever the legacy path below prints also says which environment it is and
+# where it came from, so the agent can always announce it (and never hit
+# production unannounced). The EXIT trap waits for jq so output is complete
+# when this script returns.
+exec > >(jq -c --arg env "$ENV_NAME" --arg from "$ENV_FROM" --arg s "$SKILL_NAME" \
+  '{source: ("legacy .claude/" + $s + ".json")} + . + {env: $env, envFrom: $from}')
+DF_JQ_PID=$!
+trap 'exec >&-; wait "$DF_JQ_PID"' EXIT
+
 # ---- locate git root from cwd, if any ---------------------------------
 find_git_root() {
   local dir="$PWD"

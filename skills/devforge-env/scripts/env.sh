@@ -45,7 +45,9 @@ case "${1:-}" in
       exit 1
     fi
     jq --indent 2 --arg n "$name" '.active_environment = $n' "$SETTINGS" > "$SETTINGS.tmp"
-    mv "$SETTINGS.tmp" "$SETTINGS"
+    # Copy back over the original (not mv) so its permissions and any symlink survive.
+    cat "$SETTINGS.tmp" > "$SETTINGS"
+    rm -f "$SETTINGS.tmp"
     echo "Active environment: $name"
     ;;
   *)
