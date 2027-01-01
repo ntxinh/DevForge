@@ -29,6 +29,8 @@ Skills for coding-agent CLIs. Install once per CLI; the skills work the same on 
 /plugin install devforge@devforge-marketplace
 ```
 
+To enable automatic updates, run `/plugin`, open the **Marketplaces** tab, select `devforge-marketplace`, and toggle **Auto-update** on.
+
 ### Antigravity
 
 ```bash
@@ -81,6 +83,12 @@ pi install git:github.com/ntxinh/DevForge
 ```bash
 omp plugin marketplace add ntxinh/DevForge
 omp plugin install devforge@devforge-marketplace
+```
+
+To enable automatic updates on startup:
+
+```bash
+omp config set marketplace.autoUpdate auto
 ```
 
 omp reads `.claude-plugin/marketplace.json` as its catalog and discovers
