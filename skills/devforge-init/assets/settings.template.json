@@ -1,0 +1,261 @@
+{
+  "version": "1.0.0",
+  "workspace_type": "",
+  "active_environment": "qa",
+  "features": {
+    "chrome_devtools_mcp": true
+  },
+  "integrations": {
+    "jira": {
+      "enabled": false,
+      "base_url": "",
+      "email": "",
+      "api_token": ""
+    }
+  },
+  "infrastructure": {
+    "database": {
+      "qa": {
+        "database_name": "",
+        "sqlcmd": {
+          "readonly_context": "",
+          "writable_context": ""
+        },
+        "usql": {
+          "readonly_connection": "",
+          "writable_connection": ""
+        }
+      },
+      "production": {
+        "database_name": "",
+        "sqlcmd": {
+          "readonly_context": "",
+          "writable_context": ""
+        },
+        "usql": {
+          "readonly_connection": "",
+          "writable_connection": ""
+        }
+      }
+    },
+    "azure": {
+      "qa": {
+        "readonly": {
+          "subscription_name": "",
+          "subscription_id": ""
+        },
+        "writable": {
+          "subscription_name": "",
+          "subscription_id": ""
+        }
+      },
+      "production": {
+        "readonly": {
+          "subscription_name": "",
+          "subscription_id": ""
+        },
+        "writable": {
+          "subscription_name": "",
+          "subscription_id": ""
+        }
+      }
+    },
+    "app-insights-kql": {
+      "qa": {
+        "appInsightsName": "",
+        "resourceGroup": "",
+        "backendRoleName": ""
+      },
+      "production": {
+        "appInsightsName": "",
+        "resourceGroup": "",
+        "backendRoleName": ""
+      }
+    },
+    "azure-cache-redis": {
+      "qa": {
+        "resourceGroup": "",
+        "cacheName": "",
+        "hostName": "",
+        "port": 6380
+      },
+      "production": {
+        "resourceGroup": "",
+        "cacheName": "",
+        "hostName": "",
+        "port": 6380
+      }
+    },
+    "azure-cosmos-db": {
+      "qa": {
+        "resourceGroup": "",
+        "accountName": "",
+        "databaseName": "",
+        "containerName": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "accountName": "",
+        "databaseName": "",
+        "containerName": ""
+      }
+    },
+    "azure-monitor": {
+      "qa": {
+        "resourceGroup": "",
+        "appServiceBackendName": "",
+        "appServiceFrontendName": "",
+        "sqlServerName": "",
+        "sqlDatabaseName": "",
+        "storageAccountName": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "appServiceBackendName": "",
+        "appServiceFrontendName": "",
+        "sqlServerName": "",
+        "sqlDatabaseName": "",
+        "storageAccountName": ""
+      }
+    },
+    "azure-postgresql": {
+      "qa": {
+        "resourceGroup": "",
+        "postgresServerName": "",
+        "postgresDatabaseName": "",
+        "postgresUsername": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "postgresServerName": "",
+        "postgresDatabaseName": "",
+        "postgresUsername": ""
+      }
+    },
+    "azure-signalr": {
+      "qa": {
+        "resourceGroup": "",
+        "serviceName": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "serviceName": ""
+      }
+    },
+    "azure-sql-database": {
+      "qa": {
+        "resourceGroup": "",
+        "sqlServerName": "",
+        "sqlDatabaseName": "",
+        "sqlUsername": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "sqlServerName": "",
+        "sqlDatabaseName": "",
+        "sqlUsername": ""
+      }
+    },
+    "chrome-devtools-frontend": {
+      "qa": {
+        "resourceGroup": "",
+        "frontendAppServiceName": "",
+        "backendAppServiceName": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "frontendAppServiceName": "",
+        "backendAppServiceName": ""
+      }
+    },
+    "log-analytics-workspace": {
+      "qa": {
+        "resourceGroup": "",
+        "logAnalyticsWorkspaceName": "",
+        "appServiceBackendName": "",
+        "appServiceFrontendName": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "logAnalyticsWorkspaceName": "",
+        "appServiceBackendName": "",
+        "appServiceFrontendName": ""
+      }
+    },
+    "storage-app-service-logs": {
+      "qa": {
+        "resourceGroup": "",
+        "storageAccountName": "",
+        "containerName": "",
+        "directoryStructurePattern": ""
+      },
+      "production": {
+        "resourceGroup": "",
+        "storageAccountName": "",
+        "containerName": "",
+        "directoryStructurePattern": ""
+      }
+    }
+  },
+  "portals": {
+    "backend": {
+      "repo": "./apps/backend",
+      "local_url": "http://localhost:49923",
+      "command_run": "make run-api",
+      "environments": {
+        "qa": "https://api-qa.example.com",
+        "production": "https://api.example.com"
+      }
+    },
+    "cobra": {
+      "repo": "./apps/cobra",
+      "local_url": "http://localhost:4200",
+      "login_path": "/login",
+      "command_run": "make run APP=cobra",
+      "environments": {
+        "qa": "https://cobra-qa.example.com",
+        "production": "https://cobra.example.com"
+      },
+      "credentials": [
+        {
+          "tenant": "tenant1",
+          "email": "admin@example.com",
+          "password": "secretpassword"
+        }
+      ]
+    },
+    "field": {
+      "repo": "./apps/field",
+      "local_url": "http://localhost:4201",
+      "login_path": "/field-pro/login",
+      "command_run": "make run APP=field",
+      "environments": {
+        "qa": "https://field-qa.example.com",
+        "production": "https://field.example.com"
+      },
+      "credentials": [
+        {
+          "tenant": "tenant1",
+          "username": "fielduser",
+          "pin": "123456"
+        }
+      ]
+    },
+    "admin": {
+      "repo": "./apps/admin",
+      "local_url": "http://localhost:4203",
+      "login_path": "/login",
+      "command_run": "make run APP=admin",
+      "environments": {
+        "qa": "https://admin-qa.example.com",
+        "production": "https://admin.example.com"
+      },
+      "credentials": [
+        {
+          "email": "superadmin@example.com",
+          "password": "secretpassword"
+        }
+      ]
+    }
+  }
+}

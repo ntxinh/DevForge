@@ -1,0 +1,125 @@
+{
+  "version": "1.0.0",
+  "workspace_type": "monorepo",
+  "active_environment": "qa",
+  "features": {
+    "chrome_devtools_mcp": true
+  },
+  "integrations": {
+    "jira": {
+      "enabled": false,
+      "base_url": "https://your-domain.atlassian.net",
+      "email": "user@example.com",
+      "api_token": "YOUR_JIRA_API_TOKEN"
+    }
+  },
+  "infrastructure": {
+    "database": {
+      "qa": {
+        "database_name": "devforge_qa_db",
+        "sqlcmd": {
+          "readonly_context": "qa-sql-ro",
+          "writable_context": "qa-sql-rw"
+        },
+        "usql": {
+          "readonly_connection": "qa-usql-ro",
+          "writable_connection": "qa-usql-rw"
+        }
+      },
+      "production": {
+        "database_name": "devforge_prod_db",
+        "sqlcmd": {
+          "readonly_context": "prod-sql-ro",
+          "writable_context": "prod-sql-rw"
+        },
+        "usql": {
+          "readonly_connection": "prod-usql-ro",
+          "writable_connection": "prod-usql-rw"
+        }
+      }
+    },
+    "azure": {
+      "qa": {
+        "readonly": {
+          "subscription_name": "Azure-QA-ReadOnly",
+          "subscription_id": "11111111-1111-1111-1111-111111111111"
+        },
+        "writable": {
+          "subscription_name": "Azure-QA-Writable",
+          "subscription_id": "22222222-2222-2222-2222-222222222222"
+        }
+      },
+      "production": {
+        "readonly": {
+          "subscription_name": "Azure-Prod-ReadOnly",
+          "subscription_id": "33333333-3333-3333-3333-333333333333"
+        },
+        "writable": {
+          "subscription_name": "Azure-Prod-Writable",
+          "subscription_id": "44444444-4444-4444-4444-444444444444"
+        }
+      }
+    }
+  },
+  "portals": {
+    "backend": {
+      "repo": "./apps/backend",
+      "local_url": "http://localhost:49923",
+      "command_run": "make run-api",
+      "environments": {
+        "qa": "https://api-qa.example.com",
+        "production": "https://api.example.com"
+      }
+    },
+    "cobra": {
+      "repo": "./apps/cobra",
+      "local_url": "http://localhost:4200",
+      "login_path": "/login",
+      "command_run": "make run APP=cobra",
+      "environments": {
+        "qa": "https://cobra-qa.example.com",
+        "production": "https://cobra.example.com"
+      },
+      "credentials": [
+        {
+          "tenant": "tenant1",
+          "email": "admin@example.com",
+          "password": "secretpassword"
+        }
+      ]
+    },
+    "field": {
+      "repo": "./apps/field",
+      "local_url": "http://localhost:4201",
+      "login_path": "/field-pro/login",
+      "command_run": "make run APP=field",
+      "environments": {
+        "qa": "https://field-qa.example.com",
+        "production": "https://field.example.com"
+      },
+      "credentials": [
+        {
+          "tenant": "tenant1",
+          "username": "fielduser",
+          "pin": "123456"
+        }
+      ]
+    },
+    "admin": {
+      "repo": "./apps/admin",
+      "local_url": "http://localhost:4203",
+      "login_path": "/login",
+      "command_run": "make run APP=admin",
+      "environments": {
+        "qa": "https://admin-qa.example.com",
+        "production": "https://admin.example.com"
+      },
+      "credentials": [
+        {
+          "email": "superadmin@example.com",
+          "password": "secretpassword"
+        }
+      ]
+    }
+  }
+}

@@ -30,17 +30,30 @@ If they gave only an issue key (e.g. "ABC-123") or a Jira URL, fetch it. Differe
    acli jira workitem view <ISSUE-KEY>
    ```
 
-3. **REST with stored credentials.** If `~/.agents/jira-credentials.json` exists and contains a `base_url`, call the Jira REST API directly:
+3. **REST with stored credentials.** Load credentials from the first source that has them:
+
+   - the workspace's `.devforge/settings.json` (first one walking up from the current directory), when `integrations.jira.enabled` is `true` and `integrations.jira.base_url` is set;
+   - otherwise `~/.agents/jira-credentials.json`, when it exists and contains a `base_url`.
 
    ```bash
-   JIRA_EMAIL=$(jq -r .email ~/.agents/jira-credentials.json)
-   JIRA_TOKEN=$(jq -r .api_token ~/.agents/jira-credentials.json)
-   JIRA_BASE=$(jq -r .base_url ~/.agents/jira-credentials.json)
+   SETTINGS=""; dir="$PWD"
+   while :; do
+     [ -f "$dir/.devforge/settings.json" ] && { SETTINGS="$dir/.devforge/settings.json"; break; }
+     [ "$dir" = "/" ] && break; dir=$(dirname "$dir")
+   done
+   if [ -n "$SETTINGS" ] && jq -e '.integrations.jira.enabled == true and (.integrations.jira.base_url // "") != ""' "$SETTINGS" >/dev/null 2>&1; then
+     JIRA_SRC="$SETTINGS"; JIRA_PATH='.integrations.jira'
+   else
+     JIRA_SRC="$HOME/.agents/jira-credentials.json"; JIRA_PATH=''
+   fi
+   JIRA_EMAIL=$(jq -r "$JIRA_PATH.email" "$JIRA_SRC")
+   JIRA_TOKEN=$(jq -r "$JIRA_PATH.api_token" "$JIRA_SRC")
+   JIRA_BASE=$(jq -r "$JIRA_PATH.base_url" "$JIRA_SRC")
    curl -s -u "$JIRA_EMAIL:$JIRA_TOKEN" \
      "$JIRA_BASE/rest/api/3/issue/<ISSUE-KEY>?fields=summary,description,issuetype,attachment,comment,reporter"
    ```
 
-   The credentials file has this shape:
+   Both sources hold the same three fields. `~/.agents/jira-credentials.json` has this shape (in `.devforge/settings.json` they sit under `integrations.jira`, next to `enabled`):
 
    ```json
    {
@@ -50,7 +63,7 @@ If they gave only an issue key (e.g. "ABC-123") or a Jira URL, fetch it. Differe
    }
    ```
 
-   Skip this rung if the file is absent or has no `base_url` — without a site URL there is nothing to call.
+   Skip this rung if neither source has a `base_url` — without a site URL there is nothing to call. Never print the token.
 
 4. **Ask.** If no rung worked, ask the user to paste the description. Never guess at ticket content.
 
@@ -77,11 +90,9 @@ Jira clients commonly paste screenshots that contain real requirements (mockups 
 For each image attached to the issue or pasted by the user:
 
 1. Download the image using whichever rung of the step-1 ladder you used: the MCP attachment URL, `acli jira`, or the stored credentials below. If none can reach it, ask the user to upload it.
-2. If the attachment is protected and the MCP provides a `fields.attachment[i].content` URL, download it with Basic Auth using `~/.agents/jira-credentials.json`:
+2. If the attachment is protected and the MCP provides a `fields.attachment[i].content` URL, download it with Basic Auth, loading `JIRA_EMAIL` / `JIRA_TOKEN` exactly as in step 1 rung 3 (workspace settings first, then `~/.agents/jira-credentials.json`):
 
    ```bash
-   JIRA_EMAIL=$(jq -r .email ~/.agents/jira-credentials.json)
-   JIRA_TOKEN=$(jq -r .api_token ~/.agents/jira-credentials.json)
    mkdir -p "docs/jira/<ISSUE-KEY>"
    curl -s -L -u "$JIRA_EMAIL:$JIRA_TOKEN" \
      "<content_url>" -o "docs/jira/<ISSUE-KEY>/<ISSUE-KEY>-<filename>"
